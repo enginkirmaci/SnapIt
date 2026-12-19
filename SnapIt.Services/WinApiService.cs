@@ -131,6 +131,22 @@ public class WinApiService : IWinApiService
         }
     }
 
+    public void ResizeWindow(ActiveWindow activeWindow, int X, int Y, int width, int height)
+    {
+        if (activeWindow == null) return;
+
+        Dev.Log($"{activeWindow.Handle}, resize {X},{Y}  {width}x{height}");
+
+        PInvoke.User32.SetWindowPos(
+            activeWindow.Handle,
+            PInvoke.User32.SpecialWindowHandles.HWND_TOP,
+            X,
+            Y,
+            width,
+            height,
+            PInvoke.User32.SetWindowPosFlags.SWP_ASYNCWINDOWPOS | PInvoke.User32.SetWindowPosFlags.SWP_NOACTIVATE);
+    }
+
     public void SendMessage(ActiveWindow activeWindow)
     {
         PInvoke.User32.SendMessage(activeWindow.Handle, PInvoke.User32.WindowMessage.WM_KEYDOWN, (nint)Keys.Escape, (nint)0);

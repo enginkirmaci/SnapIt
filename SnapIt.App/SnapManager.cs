@@ -20,6 +20,7 @@ public class SnapManager : ISnapManager
 
     private SnapLoadingWindow loadingWindow;
     private bool isTrialEnded = false;
+    private readonly Dictionary<nint, Rectangle> originalBounds = new();
 
     public bool IsInitialized { get; private set; }
     public bool IsRunning { get; set; }
@@ -85,6 +86,7 @@ public class SnapManager : ISnapManager
 
         mouseService.MoveWindow += MoveWindow;
         mouseService.SnappingCancelled += SnappingCancelled;
+        mouseService.DragStarted += DragStarted;
 
         keyboardService.MoveWindow += MoveWindow;
         keyboardService.SnappingCancelled += SnappingCancelled;
@@ -210,6 +212,7 @@ public class SnapManager : ISnapManager
 
         mouseService.MoveWindow -= MoveWindow;
         mouseService.SnappingCancelled -= SnappingCancelled;
+        mouseService.DragStarted -= DragStarted;
         mouseService.Dispose();
 
         keyboardService.MoveWindow -= MoveWindow;
@@ -239,12 +242,39 @@ public class SnapManager : ISnapManager
         ScreenChanged?.Invoke(settingService.SnapScreens);
     }
 
+    private void DragStarted(ActiveWindow window)
+    {
+        if (window == null || window.Handle == nint.Zero || window.Boundry == null)
+            return;
+
+        if (!originalBounds.TryGetValue(window.Handle, out var original) || original == null)
+            return;
+
+        originalBounds.Remove(window.Handle);
+
+        var width = (int)System.Math.Round(original.Width);
+        var height = (int)System.Math.Round(original.Height);
+        if (width <= 0 || height <= 0)
+            return;
+
+        if (System.Math.Abs(window.Boundry.Width - width) < 2 && System.Math.Abs(window.Boundry.Height - height) < 2)
+            return;
+
+        // PowerToys-like: unsnapping by dragging restores the window to its pre-snap size
+        winApiService.ResizeWindow(window, (int)System.Math.Round(window.Boundry.Left), (int)System.Math.Round(window.Boundry.Top), width, height);
+    }
+
     private void MoveWindow(ActiveWindow currentWindow, Rectangle rectangle, bool isLeftClick)
     {
         if (currentWindow != ActiveWindow.Empty)
         {
             if (rectangle != null && !rectangle.Equals(Rectangle.Empty))
             {
+                if (currentWindow.Boundry != null && !currentWindow.Boundry.Equals(Rectangle.Empty) && !originalBounds.ContainsKey(currentWindow.Handle))
+                {
+                    originalBounds[currentWindow.Handle] = currentWindow.Boundry;
+                }
+
                 winApiService.GetWindowMargin(currentWindow, out Rectangle withMargin);
 
                 if (!withMargin.Equals(Rectangle.Empty))

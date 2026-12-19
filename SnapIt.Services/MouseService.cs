@@ -19,6 +19,7 @@ public class MouseService : IMouseService
     private bool holdKeyUsed = false;
     private ActiveWindow activeWindow;
     private SnapAreaInfo? snapAreaInfo;
+    private bool dragStartedFired = false;
     private System.Drawing.Point startLocation;
 
     public bool IsInitialized { get; private set; }
@@ -32,6 +33,8 @@ public class MouseService : IMouseService
     public event ShowWindowsIfNecessaryEvent ShowWindowsIfNecessary;
 
     public event SelectElementWithPointEvent SelectElementWithPoint;
+
+    public event DragStartedEvent DragStarted;
 
     public MouseService(
         ISettingService settingService,
@@ -106,6 +109,23 @@ public class MouseService : IMouseService
         {
             var p = WpfScreenHelper.MouseHelper.MousePosition;
 
+            if (!dragStartedFired)
+            {
+                dragStartedFired = true;
+
+                var dragWindow = winApiService.GetActiveWindow();
+                if (dragWindow != ActiveWindow.Empty && dragWindow.Title != null && dragWindow.Boundry != null)
+                {
+                    var titleBarHeight = SystemInformation.CaptionHeight;
+                    var fixedFrameBorderSize = SystemInformation.FixedFrameBorderSize.Height;
+
+                    if (dragWindow.Boundry.Top + titleBarHeight + 2 + fixedFrameBorderSize * 2 >= p.Y)
+                    {
+                        DragStarted?.Invoke(dragWindow);
+                    }
+                }
+            }
+
             if (HoldingKeyResult() && IsDelayDone(p))
             {
                 if (!isWindowDetected)
@@ -172,6 +192,7 @@ public class MouseService : IMouseService
             snapAreaInfo = SnapAreaInfo.Empty;
             isWindowDetected = false;
             isListening = true;
+            dragStartedFired = false;
 
             startLocation = new System.Drawing.Point(e.Data.X, e.Data.Y);
         }
@@ -186,11 +207,15 @@ public class MouseService : IMouseService
             isListening = false;
             HideWindows?.Invoke();
 
-            MoveWindow?.Invoke(new SnapAreaInfo
+            // PowerToys-like: only snap if the hold key is still held at release
+            if (HoldingKeyResult())
             {
-                ActiveWindow = activeWindow,
-                Rectangle = snapAreaInfo?.Rectangle
-            }, e.Data.Button == SharpHook.Data.MouseButton.Button1);
+                MoveWindow?.Invoke(new SnapAreaInfo
+                {
+                    ActiveWindow = activeWindow,
+                    Rectangle = snapAreaInfo?.Rectangle
+                }, e.Data.Button == SharpHook.Data.MouseButton.Button1);
+            }
         }
     }
 
@@ -247,6 +272,17 @@ public class MouseService : IMouseService
         if (holdKeyUsed)
         {
             holdKeyUsed = false;
+        }
+
+        if (!isHoldingKey
+            && settingService.Settings.EnableHoldKey
+            && settingService.Settings.HoldKeyBehaviour == HoldKeyBehaviour.HoldToEnable
+            && isListening)
+        {
+            // PowerToys-like: releasing the hold key cancels the current snapping session
+            snapAreaInfo = SnapAreaInfo.Empty;
+            isWindowDetected = false;
+            HideWindows?.Invoke();
         }
     }
 
