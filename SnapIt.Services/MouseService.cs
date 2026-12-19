@@ -186,11 +186,15 @@ public class MouseService : IMouseService
             isListening = false;
             HideWindows?.Invoke();
 
-            MoveWindow?.Invoke(new SnapAreaInfo
+            // PowerToys-like: only snap if the hold key is still held at release
+            if (HoldingKeyResult())
             {
-                ActiveWindow = activeWindow,
-                Rectangle = snapAreaInfo?.Rectangle
-            }, e.Data.Button == SharpHook.Data.MouseButton.Button1);
+                MoveWindow?.Invoke(new SnapAreaInfo
+                {
+                    ActiveWindow = activeWindow,
+                    Rectangle = snapAreaInfo?.Rectangle
+                }, e.Data.Button == SharpHook.Data.MouseButton.Button1);
+            }
         }
     }
 
@@ -247,6 +251,17 @@ public class MouseService : IMouseService
         if (holdKeyUsed)
         {
             holdKeyUsed = false;
+        }
+
+        if (!isHoldingKey
+            && settingService.Settings.EnableHoldKey
+            && settingService.Settings.HoldKeyBehaviour == HoldKeyBehaviour.HoldToEnable
+            && isListening)
+        {
+            // PowerToys-like: releasing the hold key cancels the current snapping session
+            snapAreaInfo = SnapAreaInfo.Empty;
+            isWindowDetected = false;
+            HideWindows?.Invoke();
         }
     }
 
