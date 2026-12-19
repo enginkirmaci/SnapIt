@@ -19,6 +19,7 @@ public class MouseService : IMouseService
     private bool holdKeyUsed = false;
     private ActiveWindow activeWindow;
     private SnapAreaInfo? snapAreaInfo;
+    private bool dragStartedFired = false;
     private System.Drawing.Point startLocation;
 
     public bool IsInitialized { get; private set; }
@@ -32,6 +33,8 @@ public class MouseService : IMouseService
     public event ShowWindowsIfNecessaryEvent ShowWindowsIfNecessary;
 
     public event SelectElementWithPointEvent SelectElementWithPoint;
+
+    public event DragStartedEvent DragStarted;
 
     public MouseService(
         ISettingService settingService,
@@ -106,6 +109,23 @@ public class MouseService : IMouseService
         {
             var p = WpfScreenHelper.MouseHelper.MousePosition;
 
+            if (!dragStartedFired)
+            {
+                dragStartedFired = true;
+
+                var dragWindow = winApiService.GetActiveWindow();
+                if (dragWindow != ActiveWindow.Empty && dragWindow.Title != null && dragWindow.Boundry != null)
+                {
+                    var titleBarHeight = SystemInformation.CaptionHeight;
+                    var fixedFrameBorderSize = SystemInformation.FixedFrameBorderSize.Height;
+
+                    if (dragWindow.Boundry.Top + titleBarHeight + 2 + fixedFrameBorderSize * 2 >= p.Y)
+                    {
+                        DragStarted?.Invoke(dragWindow);
+                    }
+                }
+            }
+
             if (HoldingKeyResult() && IsDelayDone(p))
             {
                 if (!isWindowDetected)
@@ -172,6 +192,7 @@ public class MouseService : IMouseService
             snapAreaInfo = SnapAreaInfo.Empty;
             isWindowDetected = false;
             isListening = true;
+            dragStartedFired = false;
 
             startLocation = new System.Drawing.Point(e.Data.X, e.Data.Y);
         }
